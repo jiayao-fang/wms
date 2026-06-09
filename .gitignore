@@ -1,0 +1,18 @@
+# H2 数据库文件
+backend/data/
+
+# Maven 构建产物
+backend/target/
+
+# 前端依赖和构建产物
+frontend/node_modules/
+frontend/dist/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# 系统文件
+.DS_Store
+Thumbs.db
