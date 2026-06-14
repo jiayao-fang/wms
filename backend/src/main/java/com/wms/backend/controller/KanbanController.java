@@ -78,6 +78,14 @@ public class KanbanController {
     }
 
     /**
+     * 根据入库单ID查询关联看板
+     */
+    @GetMapping("/byInbound/{inboundOrderId}")
+    public Result<List<Kanban>> listByInboundOrder(@PathVariable Long inboundOrderId) {
+        return Result.success(kanbanService.listByInboundOrderId(inboundOrderId));
+    }
+
+    /**
      * 获取全部（用于下拉选择）
      */
     @GetMapping("/all")
@@ -192,6 +200,29 @@ public class KanbanController {
         } catch (RuntimeException e) {
             return Result.error(e.getMessage());
         }
+    }
+
+    /**
+     * 按看板ID确认单个包裹入库（部分入库）
+     */
+    @PostMapping("/confirmInbound/{id}")
+    public Result<?> confirmInbound(@PathVariable Long id,
+                                    @RequestParam(required = false) String operator) {
+        try {
+            kanbanService.confirmInboundByKanbanId(id, operator);
+            return Result.success();
+        } catch (RuntimeException e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    /**
+     * 批量标记看板为已打印（部分打印）
+     */
+    @PostMapping("/markPrintedBatch")
+    public Result<?> markPrintedBatch(@RequestBody List<Long> ids) {
+        kanbanService.markPrintedBatch(ids);
+        return Result.success();
     }
 
     /**

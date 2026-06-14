@@ -6,11 +6,13 @@ import com.wms.backend.common.Result;
 import com.wms.backend.entity.InboundOrder;
 import com.wms.backend.entity.InboundOrderDetail;
 import com.wms.backend.entity.Inventory;
+import com.wms.backend.entity.Kanban;
 import com.wms.backend.entity.OutboundOrder;
 import com.wms.backend.entity.OutboundOrderDetail;
 import com.wms.backend.service.InboundOrderDetailService;
 import com.wms.backend.service.InboundOrderService;
 import com.wms.backend.service.InventoryService;
+import com.wms.backend.service.KanbanService;
 import com.wms.backend.service.OutboundOrderService;
 import com.wms.backend.service.OutboundOrderDetailService;
 import lombok.Data;
@@ -38,6 +40,9 @@ public class InboundOrderController {
 
     @Autowired
     private OutboundOrderDetailService outboundDetailService;
+
+    @Autowired
+    private KanbanService kanbanService;
 
     @GetMapping("/list")
     public Result<Page<InboundOrder>> list(
@@ -68,6 +73,14 @@ public class InboundOrderController {
                 new LambdaQueryWrapper<InboundOrderDetail>()
                         .eq(InboundOrderDetail::getInboundOrderId, id)
         ));
+    }
+
+    /**
+     * 获取入库单关联的看板（包裹）列表
+     */
+    @GetMapping("/{id}/kanbans")
+    public Result<List<Kanban>> getKanbans(@PathVariable Long id) {
+        return Result.success(kanbanService.listByInboundOrderId(id));
     }
 
     @PostMapping

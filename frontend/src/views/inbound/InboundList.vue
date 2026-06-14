@@ -40,9 +40,10 @@
         <el-table-column prop="operator" label="操作员" width="100" />
         <el-table-column prop="remark" label="备注" />
         <el-table-column prop="createTime" label="创建时间" width="180" />
-        <el-table-column label="操作" width="280" fixed="right">
+        <el-table-column label="操作" width="340" fixed="right">
           <template #default="{ row }">
             <el-button size="small" type="primary" @click="viewDetail(row)">明细</el-button>
+            <el-button size="small" type="success" @click="viewKanban(row)">看板</el-button>
             <el-button size="small" type="warning" @click="handleEdit(row)" :disabled="row.status === 2">编辑</el-button>
             <el-button size="small" type="success" @click="handleConfirm(row)" :disabled="row.status === 2">入库</el-button>
             <el-dropdown trigger="click" style="margin-left: 8px" @command="(cmd) => handleCommand(cmd, row)">
@@ -109,12 +110,17 @@
     </el-dialog>
 
     <!-- 明细对话框 -->
-    <el-dialog v-model="detailDialogVisible" title="入库单明细" width="700px">
+    <el-dialog v-model="detailDialogVisible" title="入库单明细" width="800px">
       <el-table :data="currentDetails" border size="small">
         <el-table-column prop="materialCode" label="物料号" width="120" />
         <el-table-column prop="materialName" label="物料名称" />
         <el-table-column prop="packagingCapacity" label="包装容量" width="90" />
         <el-table-column prop="plannedQty" label="计划数量" width="90" />
+        <el-table-column label="包裹数" width="80" align="center">
+          <template #default="{ row }">
+            <el-tag type="primary" size="small">{{ row.packagingCapacity > 0 ? Math.ceil(row.plannedQty / row.packagingCapacity) : 0 }}</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column prop="actualQty" label="实际数量" width="90" />
         <el-table-column prop="status" label="状态" width="90">
           <template #default="{ row }">
@@ -122,6 +128,62 @@
           </template>
         </el-table-column>
       </el-table>
+    </el-dialog>
+
+    <!-- 看板对话框 -->
+    <el-dialog v-model="kanbanDialogVisible" title="入库单关联看板（包裹）" width="1050px" top="30px">
+      <!-- 状态汇总 -->
+      <div v-if="kanbanList.length > 0" style="margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center">
+        <div style="color: #409eff; font-size: 13px">
+          入库单：<b>{{ currentKanbanOrderNo }}</b> |
+          共 <b>{{ kanbanList.length }}</b> 个包裹 |
+          <el-tag type="success" size="small">已入库 {{ kanbanInboundedCount }}/{{ kanbanList.length }}</el-tag>
+          <el-tag type="primary" size="small" style="margin-left: 4px">已打印 {{ kanbanPrintedCount }}/{{ kanbanList.length }}</el-tag>
+        </div>
+        <div style="display: flex; gap: 8px">
+          <el-button size="small" type="success" @click="confirmAllKanban" :disabled="kanbanInboundedCount >= kanbanList.length">全部入库</el-button>
+        </div>
+      </div>
+      <el-table ref="kanbanTableRef" :data="kanbanList" border size="small" max-height="480" @selection-change="onKanbanSelectionChange">
+        <el-table-column type="selection" width="45" />
+        <el-table-column type="index" label="#" width="40" align="center" />
+        <el-table-column prop="kanbanNo" label="看板编号" width="180" />
+        <el-table-column label="包裹" width="90" align="center">
+          <template #default="{ row }">
+            <span>{{ row.packageNo }}/{{ row.totalPackages }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="materialCode" label="物料号" width="110" />
+        <el-table-column prop="materialName" label="物料名称" min-width="100" />
+        <el-table-column prop="quantity" label="本包裹数量" width="90" align="center" />
+        <el-table-column prop="packagingCapacity" label="包装容量" width="80" align="center" />
+        <el-table-column prop="barcode" label="条码" width="180" />
+        <el-table-column label="看板状态" width="90" align="center">
+          <template #default="{ row }">
+            <el-tag :type="row.status === 3 ? 'success' : row.status === 1 ? 'warning' : 'info'" size="small">
+              {{ {0:'空闲',1:'已发运',2:'已收货',3:'已入库'}[row.status] ?? '空闲' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="打印" width="70" align="center">
+          <template #default="{ row }">
+            <el-tag :type="row.printStatus === 1 ? 'success' : 'info'" size="small">{{ row.printStatus === 1 ? '已打印' : '未打印' }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="80" align="center" fixed="right">
+          <template #default="{ row }">
+            <el-button v-if="row.status !== 3" size="small" type="success" link @click="confirmSingleKanban(row)">入库</el-button>
+            <el-tag v-else type="success" size="small">已入库</el-tag>
+          </template>
+        </el-table-column>
+      </el-table>
+      <template #footer>
+        <el-button @click="kanbanDialogVisible = false">关闭</el-button>
+        <el-button type="warning" @click="printSelectedKanban" :disabled="selectedKanbanItems.length === 0">
+          打印选中{{ selectedKanbanItems.length > 0 ? ` (${selectedKanbanItems.length})` : '' }}
+        </el-button>
+        <el-button type="primary" @click="printKanbanFromInbound" :disabled="kanbanList.length === 0">打印全部看板</el-button>
+      </template>
     </el-dialog>
 
     <!-- 确认入库对话框 -->
@@ -347,7 +409,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, nextTick } from 'vue'
+import { ref, reactive, onMounted, nextTick, computed } from 'vue'
 import { inboundApi, kanbanApi, supplierApi, materialApi } from '../../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, ArrowLeft, ArrowRight, Search, Delete, Monitor, InfoFilled } from '@element-plus/icons-vue'
@@ -364,6 +426,16 @@ const printTableRef = ref(null)
 const printDialogVisible = ref(false)
 const traceDialogVisible = ref(false)
 const scanDialogVisible = ref(false)
+const kanbanDialogVisible = ref(false)
+const kanbanList = ref([])
+const currentKanbanOrderNo = ref('')
+const kanbanTableRef = ref(null)
+const selectedKanbanItems = ref([])
+let currentKanbanOrderId = null
+
+// 看板状态统计
+const kanbanInboundedCount = computed(() => kanbanList.value.filter(k => k.status === 3).length)
+const kanbanPrintedCount = computed(() => kanbanList.value.filter(k => k.printStatus === 1).length)
 const isEdit = ref(false)
 const orderForm = reactive({ id: null, supplierId: null, supplierName: '', operator: '', remark: '' })
 const detailList = ref([])
@@ -434,6 +506,158 @@ const handleEdit = async (row) => {
 const viewDetail = async (row) => {
   const res = await inboundApi.getDetails(row.id)
   if (res.data.code === 200) { currentDetails.value = res.data.data; detailDialogVisible.value = true }
+}
+
+const viewKanban = async (row) => {
+  currentKanbanOrderNo.value = row.orderNo
+  currentKanbanOrderId = row.id
+  selectedKanbanItems.value = []
+  const res = await inboundApi.getKanbans(row.id)
+  if (res.data.code === 200) {
+    kanbanList.value = res.data.data
+    kanbanDialogVisible.value = true
+  } else {
+    ElMessage.error('获取看板数据失败')
+  }
+}
+
+const onKanbanSelectionChange = (rows) => {
+  selectedKanbanItems.value = rows
+}
+
+// 单个看板包裹确认入库
+const confirmSingleKanban = async (row) => {
+  try {
+    const res = await kanbanApi.confirmInbound(row.id, '看板包裹入库')
+    if (res.data.code === 200) {
+      ElMessage.success(`看板 ${row.kanbanNo} (包裹 ${row.packageNo}/${row.totalPackages}) 入库成功`)
+      await refreshKanbanList()
+    } else {
+      ElMessage.error(res.data.message || '入库失败')
+    }
+  } catch (e) {
+    ElMessage.error('入库失败')
+  }
+}
+
+// 全部入库（按顺序确认所有未入库看板）
+const confirmAllKanban = async () => {
+  const pending = kanbanList.value.filter(k => k.status !== 3)
+  if (pending.length === 0) { ElMessage.warning('所有看板已入库'); return }
+  ElMessageBox.confirm(`确认将 ${pending.length} 个未入库看板全部入库？`, '全部入库', { type: 'warning' }).then(async () => {
+    let successCount = 0
+    for (const k of pending) {
+      try {
+        const res = await kanbanApi.confirmInbound(k.id, '批量入库')
+        if (res.data.code === 200) successCount++
+      } catch (e) { /* continue */ }
+    }
+    ElMessage.success(`成功入库 ${successCount}/${pending.length} 个看板`)
+    await refreshKanbanList()
+    loadData()
+  })
+}
+
+// 打印选中的看板
+const printSelectedKanban = async () => {
+  if (selectedKanbanItems.value.length === 0) return
+  const printWindow = window.open('', '_blank')
+  const styles = getKanbanPrintStyles()
+  let bodyHtml = ''
+  selectedKanbanItems.value.forEach((item, i) => {
+    bodyHtml += buildKanbanCardHtml(item, i === selectedKanbanItems.value.length - 1)
+  })
+  printWindow.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>看板打印</title>${styles}</head><body>${bodyHtml}</body></html>`)
+  printWindow.document.close()
+  setTimeout(() => { printWindow.print() }, 500)
+  // 标记选中看板为已打印
+  const ids = selectedKanbanItems.value.map(k => k.id)
+  await kanbanApi.markPrintedBatch(ids)
+  await refreshKanbanList()
+}
+
+// 刷新看板列表
+const refreshKanbanList = async () => {
+  if (!currentKanbanOrderId) return
+  const res = await inboundApi.getKanbans(currentKanbanOrderId)
+  if (res.data.code === 200) {
+    kanbanList.value = res.data.data
+  }
+  loadData() // 同步更新入库单列表状态
+}
+
+const printKanbanFromInbound = async () => {
+  if (kanbanList.value.length === 0) return
+  const printWindow = window.open('', '_blank')
+  const styles = getKanbanPrintStyles()
+  let bodyHtml = ''
+  kanbanList.value.forEach((item, i) => {
+    bodyHtml += buildKanbanCardHtml(item, i === kanbanList.value.length - 1)
+  })
+  printWindow.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>看板打印</title>${styles}</head><body>${bodyHtml}</body></html>`)
+  printWindow.document.close()
+  setTimeout(() => { printWindow.print() }, 500)
+  // 标记全部看板为已打印
+  const ids = kanbanList.value.map(k => k.id)
+  await kanbanApi.markPrintedBatch(ids)
+  await refreshKanbanList()
+}
+
+const getKanbanPrintStyles = () => `
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Microsoft YaHei', SimSun, sans-serif; padding: 20px; font-size: 13px; color: #333; background: #e8eef5; }
+    .kanban-print-card { border: 1px solid #999; padding: 18px; max-width: 460px; margin: 0 auto; background: #f0f6ff; border-radius: 6px; }
+    .card-top { display: flex; gap: 14px; align-items: flex-start; }
+    .card-info-grid { flex: 1; }
+    .info-row { display: flex; padding: 4px 0; font-size: 13px; }
+    .info-row .lbl { color: #555; min-width: 80px; flex-shrink: 0; }
+    .info-row .val { font-weight: bold; color: #222; }
+    .info-row .part-no { font-size: 16px; color: #000; letter-spacing: 1px; }
+    .info-row .qty { font-size: 18px; color: #e6a23c; }
+    .card-qr { width: 90px; flex-shrink: 0; text-align: center; }
+    .qr-placeholder { width: 80px; height: 80px; border: 1px solid #999; background: #fff; padding: 4px; margin: 0 auto; }
+    .qr-grid { display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: repeat(7, 1fr); width: 100%; height: 100%; gap: 1px; }
+    .qr-grid span { display: block; }
+    .qr-label { font-size: 11px; color: #666; margin-top: 3px; text-align: center; }
+    .card-bottom-no { text-align: center; margin-top: 12px; padding-top: 10px; border-top: 1px dashed #999; font-size: 14px; font-weight: bold; letter-spacing: 2px; color: #333; }
+    .page-break { page-break-after: always; }
+    @media print { body { padding: 10px; background: #fff; } @page { size: A6; margin: 8mm; } }
+  </style>
+`
+
+const simpleHash = (str) => {
+  let hash = 0
+  for (let i = 0; i < str.length; i++) { hash = ((hash << 5) - hash) + str.charCodeAt(i); hash |= 0 }
+  return Math.abs(hash)
+}
+
+const buildKanbanCardHtml = (item, isLast) => {
+  const qrCells = Array.from({ length: 49 }, (_, i) => {
+    const hash = simpleHash((item.barcode || item.kanbanNo || '') + i)
+    return `<span style="background:${hash % 2 === 0 ? '#333' : '#fff'}"></span>`
+  }).join('')
+  return `
+    <div class="kanban-print-card ${isLast ? '' : 'page-break'}">
+      <div class="card-top">
+        <div class="card-info-grid">
+          <div class="info-row"><span class="lbl">零件号：</span><span class="val part-no">${item.materialCode || '-'}</span></div>
+          <div class="info-row"><span class="lbl">供应商代码：</span><span class="val">${item.supplierCode || '-'}</span></div>
+          <div class="info-row"><span class="lbl">器具型号：</span><span class="val">${item.packagingModel || '-'}</span></div>
+          <div class="info-row"><span class="lbl">库区：</span><span class="val">${item.warehouseArea || '-'}</span></div>
+          <div class="info-row"><span class="lbl">日期：</span><span class="val">${new Date().toLocaleString()}</span></div>
+          <div class="info-row"><span class="lbl">数量：</span><span class="val qty">${item.quantity ?? 0}</span></div>
+          <div class="info-row"><span class="lbl">包裹：</span><span class="val">${item.packageNo}/${item.totalPackages}</span></div>
+          <div class="info-row"><span class="lbl">看板号：</span><span class="val">${item.kanbanNo || '-'}</span></div>
+        </div>
+        <div class="card-qr">
+          <div class="qr-placeholder"><div class="qr-grid">${qrCells}</div></div>
+          <div class="qr-label">扫码入库</div>
+        </div>
+      </div>
+      <div class="card-bottom-no">${item.kanbanNo || '-'}</div>
+    </div>
+  `
 }
 
 const handleConfirm = async (row) => {

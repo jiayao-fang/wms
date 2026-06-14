@@ -19,11 +19,20 @@ public class Kanban {
     @TableId(type = IdType.AUTO)
     private Long id;
     private String kanbanNo;
+    /** 关联入库单ID */
+    private Long inboundOrderId;
+    /** 关联入库单明细ID */
+    private Long inboundOrderDetailId;
+    /** 包裹序号（第几个包裹） */
+    private Integer packageNo;
+    /** 总包裹数 */
+    private Integer totalPackages;
     private String materialCode;
     private String materialName;
     private Long supplierId;
     private String supplierName;
     private String supplierCode;
+    /** 本包裹数量 */
     private Integer quantity;
     private Integer packagingCapacity;
     private String packagingModel;

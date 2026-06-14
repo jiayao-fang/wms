@@ -62,6 +62,18 @@
           </template>
         </el-table-column>
         <el-table-column prop="kanbanNo" label="看板编号" width="180" />
+        <el-table-column label="关联入库单" width="160">
+          <template #default="{ row }">
+            <el-tag v-if="row.inboundOrderId" type="success" size="small">入库单#{{ row.inboundOrderId }}</el-tag>
+            <span v-else style="color: #999">未关联</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="包裹" width="80" align="center">
+          <template #default="{ row }">
+            <span v-if="row.packageNo">{{ row.packageNo }}/{{ row.totalPackages }}</span>
+            <span v-else style="color: #999">-</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="printTime" label="看板打印时间" width="170" />
         <el-table-column prop="inboundDate" label="入库日期" width="110" />
         <el-table-column prop="inboundTime" label="入库时间" width="100" />
@@ -317,7 +329,7 @@
 
 <script setup>
 import { ref, reactive, onMounted, nextTick } from 'vue'
-import { kanbanApi, supplierApi, materialApi } from '../../api'
+import { kanbanApi, supplierApi, materialApi, inboundApi } from '../../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, ArrowLeft, ArrowRight, Delete, RefreshRight, Search, Refresh, Download } from '@element-plus/icons-vue'
 

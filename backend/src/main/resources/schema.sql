@@ -151,12 +151,16 @@ CREATE TABLE IF NOT EXISTS demand_order (
 CREATE TABLE IF NOT EXISTS kanban (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     kanban_no VARCHAR(50) NOT NULL UNIQUE COMMENT '看板编号',
+    inbound_order_id BIGINT COMMENT '关联入库单ID',
+    inbound_order_detail_id BIGINT COMMENT '关联入库单明细ID',
+    package_no INT COMMENT '包裹序号（第几个包裹）',
+    total_packages INT COMMENT '总包裹数',
     material_code VARCHAR(50) COMMENT '物料号/零件号',
     material_name VARCHAR(200) COMMENT '物料名称',
     supplier_id BIGINT COMMENT '供应商ID',
     supplier_name VARCHAR(200) COMMENT '供应商名称',
     supplier_code VARCHAR(50) COMMENT '供应商代码',
-    quantity INT DEFAULT 0 COMMENT '数量',
+    quantity INT DEFAULT 0 COMMENT '本包裹数量',
     packaging_capacity INT COMMENT '包装容量',
     packaging_model VARCHAR(100) COMMENT '器具型号',
     location VARCHAR(100) COMMENT '库位',
@@ -174,3 +178,9 @@ CREATE TABLE IF NOT EXISTS kanban (
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
+
+-- 为已存在的 kanban 表添加新字段（幂等）
+ALTER TABLE kanban ADD COLUMN IF NOT EXISTS inbound_order_id BIGINT COMMENT '关联入库单ID';
+ALTER TABLE kanban ADD COLUMN IF NOT EXISTS inbound_order_detail_id BIGINT COMMENT '关联入库单明细ID';
+ALTER TABLE kanban ADD COLUMN IF NOT EXISTS package_no INT COMMENT '包裹序号（第几个包裹）';
+ALTER TABLE kanban ADD COLUMN IF NOT EXISTS total_packages INT COMMENT '总包裹数';

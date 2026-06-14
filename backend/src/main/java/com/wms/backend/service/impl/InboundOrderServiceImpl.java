@@ -9,7 +9,9 @@ import com.wms.backend.mapper.InboundOrderMapper;
 import com.wms.backend.service.InboundOrderDetailService;
 import com.wms.backend.service.InboundOrderService;
 import com.wms.backend.service.InventoryService;
+import com.wms.backend.service.KanbanService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +28,10 @@ public class InboundOrderServiceImpl extends ServiceImpl<InboundOrderMapper, Inb
 
     @Autowired
     private InventoryService inventoryService;
+
+    @Autowired
+    @Lazy
+    private KanbanService kanbanService;
 
     @Override
     @Transactional
@@ -46,6 +52,10 @@ public class InboundOrderServiceImpl extends ServiceImpl<InboundOrderMapper, Inb
             }
             detailService.saveBatch(details);
         }
+
+        // 根据入库单明细自动生成看板（包裹）
+        kanbanService.generateKanbanForInboundOrder(order, details);
+
         return order;
     }
 
@@ -79,6 +89,10 @@ public class InboundOrderServiceImpl extends ServiceImpl<InboundOrderMapper, Inb
             }
             detailService.saveBatch(details);
         }
+
+        // 删除旧看板，重新生成
+        kanbanService.removeByInboundOrderId(order.getId());
+        kanbanService.generateKanbanForInboundOrder(order, details);
     }
 
     @Override
@@ -89,8 +103,15 @@ public class InboundOrderServiceImpl extends ServiceImpl<InboundOrderMapper, Inb
             throw new RuntimeException("入库单明细不存在");
         }
 
-        detail.setActualQty(actualQty);
-        detail.setStatus(1);
+        // 累加实际入库数量（支持多次扫码入库，每个看板包裹确认一次）
+        int currentActual = detail.getActualQty() != null ? detail.getActualQty() : 0;
+        int newActual = currentActual + actualQty;
+        detail.setActualQty(newActual);
+
+        // 当累计实际入库数 >= 计划数量时，标记为已完成
+        if (newActual >= (detail.getPlannedQty() != null ? detail.getPlannedQty() : 0)) {
+            detail.setStatus(1);
+        }
         detailService.updateById(detail);
 
         // 更新库存
